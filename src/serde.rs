@@ -2,6 +2,7 @@ use core::{
     fmt::{self, Formatter},
     hash::{BuildHasher, Hash},
     marker::PhantomData,
+    mem,
 };
 
 use serde::{
@@ -72,7 +73,7 @@ where
             #[inline]
             fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
                 let mut values = LinkedHashMap::with_capacity_and_hasher(
-                    map.size_hint().unwrap_or(0),
+                    cautious::<(K, V)>(map.size_hint()),
                     S::default(),
                 );
 
@@ -144,7 +145,7 @@ where
             #[inline]
             fn visit_seq<SA: SeqAccess<'de>>(self, mut seq: SA) -> Result<Self::Value, SA::Error> {
                 let mut values = LinkedHashSet::with_capacity_and_hasher(
-                    seq.size_hint().unwrap_or(0),
+                    cautious::<T>(seq.size_hint()),
                     S::default(),
                 );
 
@@ -158,4 +159,20 @@ where
 
         deserializer.deserialize_seq(LinkedHashSetVisitor::default())
     }
+}
+
+/// Bound the capacity preallocated from an untrusted size hint
+///
+/// Mirrors serde's private `size_hint::cautious()`: the hint is only trusted
+/// up to roughly 1 MiB worth of elements, beyond which the collection grows
+/// on demand as elements are actually deserialized.
+fn cautious<T>(hint: Option<usize>) -> usize {
+    const MAX_PREALLOC_BYTES: usize = 1024 * 1024;
+    Ord::min(
+        hint.unwrap_or(0),
+        match mem::size_of::<T>() {
+            0 => 0,
+            size => MAX_PREALLOC_BYTES / size,
+        },
+    )
 }
