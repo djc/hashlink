@@ -4,7 +4,7 @@ use std::hash::BuildHasherDefault;
 
 use hashlink::{LinkedHashMap, LinkedHashSet};
 use rustc_hash::FxHasher;
-use serde_test::{Token, assert_tokens};
+use serde_test::{Token, assert_de_tokens, assert_tokens};
 
 #[test]
 fn map_serde_tokens_empty() {
@@ -104,6 +104,36 @@ fn set_serde_tokens_generic() {
             Token::Char('a'),
             Token::Char('b'),
             Token::Char('c'),
+            Token::SeqEnd,
+        ],
+    );
+}
+
+#[test]
+fn map_serde_huge_size_hint() {
+    let map = LinkedHashMap::<char, u32>::new();
+
+    assert_de_tokens(
+        &map,
+        &[
+            Token::Map {
+                len: Some(usize::MAX),
+            },
+            Token::MapEnd,
+        ],
+    );
+}
+
+#[test]
+fn set_serde_huge_size_hint() {
+    let set = LinkedHashSet::<char>::new();
+
+    assert_de_tokens(
+        &set,
+        &[
+            Token::Seq {
+                len: Some(usize::MAX),
+            },
             Token::SeqEnd,
         ],
     );
